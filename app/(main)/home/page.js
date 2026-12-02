@@ -1,9 +1,22 @@
-import { fetchVideos } from "@/app/utils/youtube";
+import { searchVideos } from "@/app/utils/youtube";
 import { VideoFeed } from "@/components/video-feed";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { VideoSkeleton } from "@/components/video-skelaton";
+
+async function Feed({ searchQuery }) {
+  const result = await searchVideos(searchQuery);
+  return (
+    <VideoFeed
+      initialVideos={result.items}
+      initialPageToken={result.nextPageToken}
+      searchQuery={searchQuery}
+      initialBlocked={result.blockedByAI}
+      initialError={!!result.error}
+    />
+  );
+}
 
 export default async function HomePage({ searchParams }) {
   const { userId } = await auth();
@@ -14,18 +27,24 @@ export default async function HomePage({ searchParams }) {
   }
 
   const params = await searchParams;
-  const searchQuery = params?.search || ""; // Empty string relies on API fallback
-  const result = await fetchVideos(searchQuery);
+  const searchQuery = (params?.search || "").trim(); // Empty string relies on API fallback
+
   return (
     <div className="min-h-screen flex flex-col">
       <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="text-2xl font-bold mb-6">Recommended Videos</h1>
-        <Suspense fallback={<VideoSkeleton count={12} />}>
-          <VideoFeed initialVideos={result.items} initialPageToken={result.nextPageToken} searchQuery={searchQuery} initialBlocked={result.blockedByAI} />
+        <h1 className="text-2xl font-bold mb-6">
+          Recommended Videos
+          {searchQuery && (
+            <span className="block text-sm font-normal text-muted-foreground mt-1">
+              Results for &ldquo;{searchQuery}&rdquo;
+            </span>
+          )}
+        </h1>
+        {/* keyed so a new search immediately swaps to the skeleton while results stream in */}
+        <Suspense key={searchQuery} fallback={<VideoSkeleton count={12} />}>
+          <Feed searchQuery={searchQuery} />
         </Suspense>
-
       </main>
     </div>
   );
 }
-

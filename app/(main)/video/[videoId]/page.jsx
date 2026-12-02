@@ -1,7 +1,7 @@
 'use client'
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { MessageSquare, BookOpen, Book } from 'lucide-react'
+import { MessageSquare, BookOpen, Book, Library, Sun } from 'lucide-react'
 import { RecommendedVideos } from "@/components/recomend-video"
 import { VideoInfo } from "@/components/video-info"
 import { UserActions } from "@/components/user-actions"
@@ -9,12 +9,11 @@ import { VideoPlayer } from "@/components/video-player"
 import { CreatePost } from "@/components/create-post"
 import { VideoChat } from "@/components/video-chat"
 import { VideoNotes } from "@/components/video-notes"
+import { VideoResources } from "@/components/video-resources"
 import { LiveCounter } from "@/components/live-counter"
 import { CommandPalette } from "@/components/command-palette"
 import { useEffect, useState, useCallback } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { getInfoWithVideoId, getRelatedVideos } from "@/app/utils/youtube"
-import { verifySecureVideoLink } from "@/app/actions/video"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useUser } from "@clerk/nextjs"
@@ -31,6 +30,20 @@ export default function Page() {
   const [isRestricted, setIsRestricted] = useState(false);
   const { user } = useUser();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  // Cinematic ambient light around the player (remembered per browser)
+  const [ambient, setAmbient] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('lib_ambient') === 'off') setAmbient(false);
+    } catch { }
+  }, []);
+  const toggleAmbient = () => {
+    setAmbient((on) => {
+      try { localStorage.setItem('lib_ambient', on ? 'off' : 'on'); } catch { }
+      return !on;
+    });
+  };
 
   // Ctrl+F / Ctrl+K keyboard shortcut for command palette
   const handleGlobalKeyDown = useCallback((e) => {
@@ -63,67 +76,85 @@ export default function Page() {
 
   useEffect(() => {
     if (!rawVideoId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cacheKey = `video-data-v3-${rawVideoId}`;
+    const TTL = 30 * 60 * 1000;
 
-    const verifyAndLoad = async () => {
+    const readCache = () => {
       try {
-        // Check sessionStorage for cached data first
-        const cacheKey = `video-data-${rawVideoId}`;
-        const cached = sessionStorage.getItem(cacheKey);
-        if (cached) {
-          const { videoId: cachedId, info: cachedInfo, videos: cachedVideos, timestamp } = JSON.parse(cached);
-          // Use cache if less than 30 minutes old
-          if (Date.now() - timestamp < 30 * 60 * 1000) {
-            setRealVideoId(cachedId);
-            setInfo(cachedInfo);
-            setVideo(cachedVideos);
-            return;
-          }
-        }
-
-        // 1. Decrypt and verify DB entry
-        const decryptedId = await verifySecureVideoLink(rawVideoId);
-        if (!decryptedId) {
-          setIsInvalid(true);
-          return;
-        }
-        setRealVideoId(decryptedId);
-
-        // 2. Fetch YouTube Info
-        const videoInfo = await getInfoWithVideoId(decryptedId);
-
-        // Security: Block any content that does not belong to Education category (27)
-        if (videoInfo && videoInfo.categoryId !== '27' && videoInfo.categoryId !== 27) {
-          setIsRestricted(true);
-          toast.error("Non-educational content restricted.");
-          router.push('/home');
-          return;
-        }
-
-        setInfo(videoInfo);
-
-        let relatedVideos = null;
-        if (videoInfo) {
-          relatedVideos = await getRelatedVideos(`${videoInfo.title} ${videoInfo.channelTitle}`);
-          setVideo(relatedVideos);
-        }
-
-        // Cache in sessionStorage
-        try {
-          sessionStorage.setItem(cacheKey, JSON.stringify({
-            videoId: decryptedId,
-            info: videoInfo,
-            videos: relatedVideos,
-            timestamp: Date.now()
-          }));
-        } catch (e) {
-          // sessionStorage might be full — ignore
-        }
-      } catch (e) {
-        setIsInvalid(true);
+        const c = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
+        return c && Date.now() - c.timestamp < TTL ? c : null;
+      } catch {
+        return null;
+      }
+    };
+    const writeCache = (patch) => {
+      try {
+        const prev = readCache() || {};
+        sessionStorage.setItem(cacheKey, JSON.stringify({ ...prev, ...patch, timestamp: prev.timestamp || Date.now() }));
+      } catch {
+        // sessionStorage might be full — ignore
       }
     };
 
-    verifyAndLoad();
+    // Reset when navigating between videos
+    setInfo(undefined);
+    setVideo(undefined);
+    setRealVideoId(null);
+    setIsInvalid(false);
+    setIsRestricted(false);
+
+    const cached = readCache();
+    if (cached?.info) {
+      setRealVideoId(cached.videoId);
+      setInfo(cached.info);
+    }
+    if (cached?.videos) setVideo(cached.videos);
+
+    // Info + related run in parallel; both are served from the shared server cache.
+    if (!cached?.info) {
+      fetch(`/api/youtube/video?sid=${encodeURIComponent(rawVideoId)}`, { signal })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (data.invalid || res.status === 404) {
+            setIsInvalid(true);
+            return;
+          }
+          if (!data.info) throw new Error("info unavailable");
+
+          // Security: Block any content that does not belong to Education category (27)
+          if (data.restricted) {
+            setIsRestricted(true);
+            toast.error("Non-educational content restricted.");
+            router.push('/home');
+            return;
+          }
+          setRealVideoId(data.videoId);
+          setInfo(data.info);
+          writeCache({ videoId: data.videoId, info: data.info });
+        })
+        .catch((e) => {
+          if (e.name === "AbortError") return;
+          toast.error("Couldn't load this video. Please try again.");
+          router.push('/home');
+        });
+    }
+
+    if (!cached?.videos) {
+      fetch(`/api/youtube/related?sid=${encodeURIComponent(rawVideoId)}`, { signal })
+        .then((res) => res.json())
+        .then((data) => {
+          const list = data?.videos || [];
+          setVideo(list);
+          if (list.length) writeCache({ videos: list });
+        })
+        .catch((e) => {
+          if (e.name !== "AbortError") setVideo([]);
+        });
+    }
+
+    return () => controller.abort();
   }, [rawVideoId, router]);
 
   if (isInvalid) {
@@ -169,16 +200,29 @@ export default function Page() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* <Header /> */}
-      <main className="flex-1">
+      <main className="flex-1 overflow-x-clip">
         <div className="w-full px-4 sm:px-6 lg:px-8 py-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-6">
-              <VideoPlayer videoId={realVideoId} />
+              <VideoPlayer videoId={realVideoId} ambient={ambient} />
 
               {/* Live Viewer Counter */}
               {viewerId && (
                 <div className="flex items-center justify-between">
                   <LiveCounter videoId={realVideoId} userId={viewerId} />
+                  <button
+                    type="button"
+                    onClick={toggleAmbient}
+                    aria-pressed={ambient}
+                    title={ambient ? "Turn off ambient light" : "Turn on ambient light"}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold tracking-wide transition-colors ${ambient
+                      ? 'border-amber-400/40 bg-amber-400/10 text-amber-600 dark:text-amber-300'
+                      : 'border-border/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                  >
+                    <Sun className="h-3.5 w-3.5" />
+                    Ambient {ambient ? 'on' : 'off'}
+                  </button>
                 </div>
               )}
 
@@ -230,6 +274,17 @@ export default function Page() {
                   <Book className="mr-2 h-4 w-4" />
                   Notes
                 </Button>
+                <Button
+                  variant={activeTab === 'resources' ? 'default' : 'outline'}
+                  onClick={() => setActiveTab('resources')}
+                  className={`rounded-full px-5 border-border/50 transition-all ${activeTab === 'resources'
+                    ? 'bg-[#111827] text-[#f0f8ff] hover:bg-[#1f2937]'
+                    : 'hover:bg-secondary/60'
+                    }`}
+                >
+                  <Library className="mr-2 h-4 w-4" />
+                  Resources
+                </Button>
               </div>
 
               {/* Tab Content */}
@@ -240,6 +295,7 @@ export default function Page() {
                 </div>
               )}
               {activeTab === 'chat' && <VideoChat videoId={realVideoId} />}
+              {activeTab === 'resources' && <VideoResources secureVideoId={rawVideoId} />}
               {activeTab === 'notes' && <VideoNotes videoId={realVideoId} secureVideoId={rawVideoId} channelTitle={info?.channelTitle} />}
 
             </div>

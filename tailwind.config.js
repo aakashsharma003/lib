@@ -64,10 +64,15 @@ module.exports = {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
         },
+        'ambient-breathe': {
+          '0%, 100%': { transform: 'scale(1)', opacity: '0.9' },
+          '50%': { transform: 'scale(1.04)', opacity: '1' },
+        },
       },
       animation: {
         'fade-in-up': 'fade-in-up 0.6s ease-out forwards',
         'fade-in': 'fade-in 0.8s ease-out forwards',
+        'ambient-breathe': 'ambient-breathe 9s ease-in-out infinite',
       },
   	}
   },
