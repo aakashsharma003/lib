@@ -177,7 +177,9 @@ User's new question: ${newMessage}
 Answer the user's question directly, clearly, and concisely based ONLY on the retrieved context above. If the answer is not in the context, mention that you can only answer based on the video context. Do not use markdown headers or bolding excessively, keep it conversational.`;
 
         const { text: response } = await generateText({
-            model: groq('llama-3.3-70b-versatile'),
+            // llama-3.3-70b-versatile was retired by Groq; override with GROQ_MODEL if needed.
+            model: groq(process.env.GROQ_MODEL || 'openai/gpt-oss-120b'),
+            providerOptions: { groq: { reasoningEffort: 'low' } },
             prompt: prompt
         });
         console.timeEnd(`[Video Chat Action] Groq LLM Generation`);

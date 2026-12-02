@@ -1,16 +1,17 @@
 import { checkRateLimit } from './rate-limiter';
 
-const GROQ_MODEL = "llama-3.3-70b-versatile";
+// llama-3.3-70b-versatile was retired by Groq (404 model_not_found). Override with GROQ_MODEL if needed.
+const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const GEMINI_API_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
 
 /**
  * Ask Groq LLM a question using their OpenAI-compatible chat completions API.
  */
-export async function askOpenAI(prompt) {
+export async function askOpenAI(prompt, { model = GROQ_MODEL, maxTokens = 2048, limiter = 'groq' } = {}) {
   try {
     // Rate limit check: Groq
-    await checkRateLimit('groq');
+    await checkRateLimit(limiter);
 
     const url = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -21,7 +22,7 @@ export async function askOpenAI(prompt) {
         'Authorization': `Bearer ${GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: GROQ_MODEL,
+        model,
         messages: [
           {
             role: 'user',
@@ -29,8 +30,10 @@ export async function askOpenAI(prompt) {
           }
         ],
         temperature: 0.2,
-        max_tokens: 2048,
+        max_completion_tokens: maxTokens,
         top_p: 1,
+        // gpt-oss models reason before answering; keep it short and out of the returned text.
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}),
       })
     });
 
