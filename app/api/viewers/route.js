@@ -1,12 +1,9 @@
-import { Redis } from "@upstash/redis";
-
-const redis = new Redis({
-    url: process.env.UPSTASH_REDIS_REST_URL,
-    token: process.env.UPSTASH_REDIS_REST_TOKEN,
-});
+import redis, { redisAvailable, reportRedisFailure } from "@/lib/redis";
 
 export async function POST(req) {
     try {
+        if (!redisAvailable()) return Response.json({ count: 1 });
+
         const body = await req.json();
         const { videoId, userId, action } = body;
 
@@ -15,24 +12,23 @@ export async function POST(req) {
         }
 
         const setKey = `live_viewers:${videoId}`;
+        const heartbeatKey = `heartbeat:${videoId}:${userId}`;
 
-        // Handle "leave" action (used by sendBeacon on page unload)
+        // Single pipelined round-trip instead of 3-4 sequential Redis calls.
+        const pipe = redis.pipeline();
         if (action === "leave") {
-            await redis.srem(setKey, userId);
-            await redis.del(`heartbeat:${videoId}:${userId}`);
-            const count = await redis.scard(setKey);
-            return Response.json({ count, success: true });
+            // "leave" is sent by sendBeacon on page unload
+            pipe.srem(setKey, userId).del(heartbeatKey).scard(setKey);
+            const results = await pipe.exec();
+            return Response.json({ count: results[2] ?? 0, success: true });
         }
 
         // Default: "join" action — add user to viewer set
-        await redis.sadd(setKey, userId);
-        await redis.set(`heartbeat:${videoId}:${userId}`, "1", { ex: 35 });
-        await redis.expire(setKey, 86400);
-        const count = await redis.scard(setKey);
-
-        return Response.json({ count });
+        pipe.sadd(setKey, userId).set(heartbeatKey, "1", { ex: 35 }).expire(setKey, 86400).scard(setKey);
+        const results = await pipe.exec();
+        return Response.json({ count: results[3] ?? 1 });
     } catch (error) {
-        console.error("Redis Viewer Error:", error);
+        reportRedisFailure(error);
         return Response.json({ count: 1 }, { status: 500 });
     }
 }
