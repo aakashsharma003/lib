@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Library – Learn Smarter",
+  "version": "1.0.0",
+  "description": "Overlay Library's learning UI on Udemy course pages — notes, Q&A, and more.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.udemy.com/*",
+    "https://your-library-api.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.udemy.com/course/*"],
+      "js": ["utils/api.js", "content_scripts/udemy.js"],
+      "css": ["styles/inject.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidebar/sidebar.html",
+        "sidebar/sidebar.css",
+        "sidebar/sidebar.js",
+        "icons/*",
+        "styles/*"
+      ],
+      "matches": ["*://*.udemy.com/*"]
+    }
+  ]
+}

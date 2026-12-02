@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library — Sidebar</title>
+  <link rel="stylesheet" href="sidebar.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="sidebar-container">
+    <!-- Header -->
+    <div class="sidebar-header">
+      <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">L</div>
+        <span class="sidebar-logo-text">Library</span>
+      </div>
+      <span class="sidebar-badge">Extension</span>
+    </div>
+
+    <!-- Tabs -->
+    <div class="sidebar-tabs" role="tablist">
+      <button class="sidebar-tab active" data-tab="notes" role="tab" aria-selected="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
+        Notes
+      </button>
+      <button class="sidebar-tab" data-tab="qa" role="tab" aria-selected="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+        </svg>
+        Q&A
+      </button>
+      <button class="sidebar-tab" data-tab="overview" role="tab" aria-selected="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+        </svg>
+        Overview
+      </button>
+    </div>
+
+    <!-- Notes Tab Content -->
+    <div class="sidebar-content active" id="tab-notes">
+      <div class="notes-composer">
+        <textarea id="note-input" placeholder="Write a note…" rows="3"></textarea>
+        <div class="notes-composer-footer">
+          <div class="timestamp-chip" id="current-timestamp">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>0:00</span>
+          </div>
+          <button class="btn-primary" id="save-note-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Save
+          </button>
+        </div>
+      </div>
+      <div class="notes-list" id="notes-list">
+        <!-- Notes will be rendered here dynamically -->
+      </div>
+      <div class="empty-state" id="notes-empty">
+        <div class="empty-icon">📝</div>
+        <h3>No notes yet</h3>
+        <p>Take notes while watching. They'll sync with your Library account.</p>
+      </div>
+    </div>
+
+    <!-- Q&A Tab Content -->
+    <div class="sidebar-content" id="tab-qa">
+      <div class="empty-state">
+        <div class="empty-icon">💬</div>
+        <h3>Ask Questions</h3>
+        <p>Ask AI-powered questions about this lecture content.</p>
+      </div>
+      <div class="qa-input-row">
+        <input type="text" class="qa-input" placeholder="Ask about this video…" id="qa-input" />
+        <button class="btn-send" id="qa-send-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Overview Tab Content -->
+    <div class="sidebar-content" id="tab-overview">
+      <div class="overview-section">
+        <h3>Current Lecture</h3>
+        <div class="overview-info-card">
+          <span class="overview-label">Title</span>
+          <span class="overview-value" id="overview-title">—</span>
+        </div>
+        <div class="overview-info-card">
+          <span class="overview-label">Platform</span>
+          <span class="overview-value">Udemy</span>
+        </div>
+        <div class="overview-info-card">
+          <span class="overview-label">Notes</span>
+          <span class="overview-value" id="overview-note-count">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sidebar-footer">
+      <span>Library Extension v1.0</span>
+      <a href="https://your-library-app.com" target="_blank">Open Library →</a>
+    </div>
+  </div>
+
+  <script src="sidebar.js"></script>
+</body>
+</html>
