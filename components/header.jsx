@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Bell, User, Library } from "lucide-react";
+import { Bell, User, Library, GraduationCap } from "lucide-react";
 import { useAuth, SignInButton, UserButton } from "@clerk/nextjs";
 import { SearchForm } from "./search-form";
 import { ModeToggle } from "./mode-toggle";
+import { StudyModeSettings } from "./study-mode";
 
 export function Header() {
   const { userId } = useAuth();
@@ -29,7 +30,11 @@ export function Header() {
                 <Bell className="h-5 w-5" />
               </Button>
               <div className="flex items-center justify-center sm:ml-2">
-                <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: "w-8 h-8 sm:w-9 sm:h-9" } }} />
+                <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: "w-8 h-8 sm:w-9 sm:h-9" } }}>
+                  <UserButton.UserProfilePage label="Preferences" url="preferences" labelIcon={<GraduationCap className="h-4 w-4" />}>
+                    <StudyModeSettings />
+                  </UserButton.UserProfilePage>
+                </UserButton>
               </div>
             </>
           ) : (
