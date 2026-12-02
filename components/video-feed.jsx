@@ -19,8 +19,9 @@ function mergeUnique(prev, next) {
   return [...prev, ...next.filter((v) => !seen.has(videoKey(v)))];
 }
 
-async function fetchPage(query, pageToken = "", signal) {
+async function fetchPage(query, pageToken = "", signal, studyMode = true) {
   const params = new URLSearchParams();
+  if (!studyMode) params.set("study", "0");
   if (query) params.set("q", query);
   if (pageToken) params.set("pageToken", pageToken);
   const res = await fetch(`/api/youtube/search?${params}`, { signal });
@@ -39,7 +40,7 @@ const FILTERS = [
   { id: "article", label: "Articles" },
 ];
 
-export function VideoFeed({ initialVideos = [], initialPageToken = null, searchQuery = "", initialBlocked = false, initialError = false }) {
+export function VideoFeed({ initialVideos = [], initialPageToken = null, searchQuery = "", initialBlocked = false, initialError = false, studyMode = true }) {
   const [videos, setVideos] = useState(initialVideos);
   const [pageToken, setPageToken] = useState(initialPageToken);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -119,7 +120,7 @@ export function VideoFeed({ initialVideos = [], initialPageToken = null, searchQ
     abortRef.current = controller;
     setIsSearching(true);
     try {
-      const res = await fetchPage(query, pageToken, controller.signal);
+      const res = await fetchPage(query, pageToken, controller.signal, studyMode);
 
       if (res.rateLimited) {
         startQueueCountdown(res.retryAfter || 30, query, pageToken);
@@ -172,7 +173,7 @@ export function VideoFeed({ initialVideos = [], initialPageToken = null, searchQ
       loadingRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [pageToken, searchQuery, isQueued]);
+  }, [pageToken, searchQuery, isQueued, studyMode]);
 
   // Trigger load more when scroll reaches bottom trigger
   useEffect(() => {

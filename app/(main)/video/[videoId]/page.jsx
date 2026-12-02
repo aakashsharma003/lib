@@ -17,6 +17,7 @@ import { useParams, useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useUser } from "@clerk/nextjs"
+import { useStudyMode } from "@/components/study-mode"
 
 
 export default function Page() {
@@ -29,6 +30,7 @@ export default function Page() {
   const [isInvalid, setIsInvalid] = useState(false);
   const [isRestricted, setIsRestricted] = useState(false);
   const { user } = useUser();
+  const { enabled: studyMode, isLoaded: studyModeLoaded } = useStudyMode();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   // Cinematic ambient light around the player (remembered per browser)
@@ -75,10 +77,12 @@ export default function Page() {
   }, [user]);
 
   useEffect(() => {
-    if (!rawVideoId) return;
+    // Wait for the user's study-mode preference so we don't block a video they're allowed to watch.
+    if (!rawVideoId || !studyModeLoaded) return;
+    const studyParam = studyMode ? "" : "&study=0";
     const controller = new AbortController();
     const { signal } = controller;
-    const cacheKey = `video-data-v3-${rawVideoId}`;
+    const cacheKey = `video-data-v4-${studyMode ? "study" : "open"}-${rawVideoId}`;
     const TTL = 30 * 60 * 1000;
 
     const readCache = () => {
@@ -114,7 +118,7 @@ export default function Page() {
 
     // Info + related run in parallel; both are served from the shared server cache.
     if (!cached?.info) {
-      fetch(`/api/youtube/video?sid=${encodeURIComponent(rawVideoId)}`, { signal })
+      fetch(`/api/youtube/video?sid=${encodeURIComponent(rawVideoId)}${studyParam}`, { signal })
         .then(async (res) => {
           const data = await res.json().catch(() => ({}));
           if (data.invalid || res.status === 404) {
@@ -126,7 +130,7 @@ export default function Page() {
           // Security: Block any content that does not belong to Education category (27)
           if (data.restricted) {
             setIsRestricted(true);
-            toast.error("Non-educational content restricted.");
+            toast.error("Non-educational content is blocked in study mode. Turn it off in your profile preferences to watch anything.");
             router.push('/home');
             return;
           }
@@ -142,7 +146,7 @@ export default function Page() {
     }
 
     if (!cached?.videos) {
-      fetch(`/api/youtube/related?sid=${encodeURIComponent(rawVideoId)}`, { signal })
+      fetch(`/api/youtube/related?sid=${encodeURIComponent(rawVideoId)}${studyParam}`, { signal })
         .then((res) => res.json())
         .then((data) => {
           const list = data?.videos || [];
@@ -155,7 +159,7 @@ export default function Page() {
     }
 
     return () => controller.abort();
-  }, [rawVideoId, router]);
+  }, [rawVideoId, router, studyMode, studyModeLoaded]);
 
   if (isInvalid) {
     return (

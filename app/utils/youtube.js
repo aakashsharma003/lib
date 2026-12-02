@@ -168,11 +168,16 @@ function interleave(videos, { courses, articles }) {
 // ─── public API ─────────────────────────────────────────────────────────────
 
 /**
- * Search educational videos. Shape is kept compatible with the existing feed:
+ * Search videos. Shape is kept compatible with the existing feed:
  * { items: [{ id: { videoId }, snippet, platform, duration }], nextPageToken, blockedByAI, rateLimited }
+ *
+ * studyMode (default on) restricts results to educational content: the query is
+ * classified, results are AI-filtered, and courses/articles are mixed in. With it
+ * off, search behaves like plain YouTube.
  */
-export async function searchVideos(rawQuery, pageToken = "") {
+export async function searchVideos(rawQuery, pageToken = "", { studyMode = true } = {}) {
   const query = normalizeQuery(rawQuery);
+  if (!studyMode) return searchAllVideos(query, pageToken);
   try {
     if (query && (await isEducationalQuery(query)) === false) {
       return { items: [], nextPageToken: null, blockedByAI: true, rateLimited: false };
@@ -228,6 +233,42 @@ export async function searchVideos(rawQuery, pageToken = "") {
   }
 }
 
+/** Unfiltered YouTube search, used when study mode is off. */
+async function searchAllVideos(query, pageToken) {
+  try {
+    const page = await cached(
+      `yt:search:open:v1:${query}:${pageToken || "-"}`,
+      { fresh: query ? DAY : 6 * HOUR, stale: 7 * DAY },
+      async () => {
+        const data = await ytFetch(
+          "search",
+          {
+            part: "snippet",
+            type: "video",
+            maxResults: 20,
+            videoEmbeddable: "true",
+            ...(query ? { q: query } : { order: "viewCount" }),
+            ...(pageToken ? { pageToken } : {}),
+          },
+          100
+        );
+        const items = (data.items || [])
+          .filter((it) => it.id?.videoId)
+          .map((it) => ({ id: { videoId: it.id.videoId }, snippet: slimSnippet(it.snippet), platform: "youtube", kind: "video" }));
+        const details = await getDetailsMap(items.map((it) => it.id.videoId));
+        return {
+          items: items.map((it) => ({ ...it, ...details[it.id.videoId] })),
+          nextPageToken: data.nextPageToken || null,
+        };
+      }
+    );
+    return { items: page.items, nextPageToken: page.nextPageToken, blockedByAI: false, rateLimited: false };
+  } catch (error) {
+    console.error("[youtube] searchAllVideos failed:", error.message);
+    return { items: [], nextPageToken: null, blockedByAI: false, rateLimited: false, error: true };
+  }
+}
+
 /** Video metadata (1 unit, cached 6h fresh / 30d stale). */
 export async function getVideoInfo(videoId) {
   try {
@@ -254,10 +295,10 @@ export async function getVideoInfo(videoId) {
 }
 
 /** Related videos for the sidebar (100 units on miss, cached 7d fresh / 30d stale per video). */
-export async function getRelatedVideos(videoId, info) {
+export async function getRelatedVideos(videoId, info, { studyMode = true } = {}) {
   if (!info) return [];
   try {
-    return await cached(`yt:related:v3:${videoId}`, { fresh: 7 * DAY, stale: 30 * DAY }, async () => {
+    return await cached(`yt:related:${studyMode ? "v3" : "open:v1"}:${videoId}`, { fresh: 7 * DAY, stale: 30 * DAY }, async () => {
       // Short, clean topic query gives better matches than the full noisy title.
       const topic = info.title
         .replace(/&\w+;|&#\d+;/g, " ")
@@ -274,9 +315,8 @@ export async function getRelatedVideos(videoId, info) {
           type: "video",
           q: topic,
           maxResults: 12,
-          videoCategoryId: "27",
           videoEmbeddable: "true",
-          safeSearch: "strict",
+          ...(studyMode ? { videoCategoryId: "27", safeSearch: "strict" } : {}),
         },
         100
       );
