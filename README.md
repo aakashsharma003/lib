@@ -81,8 +81,13 @@ A platform built to make learning easy and collaborative. With Library, users ge
 3. **Set Up Environment Variables**
    Create a `.env` file in the root directory:
    ```env
-   NEXT_PUBLIC_YOUTUBE_API_KEY=your_youtube_api_key
-   NEXT_PUBLIC_YOUTUBE_API_URL=https://www.googleapis.com/youtube/v3
+   # YouTube — server-only. Add several keys (one per Google Cloud project, 10k units/day each);
+   # the app rotates to the next key automatically when one runs out of quota.
+   YOUTUBE_API_KEYS=key1,key2,key3
+   # (legacy, still supported as a fallback: NEXT_PUBLIC_YOUTUBE_API_KEY / NEXT_PUBLIC_YOUTUBE_API_URL)
+   # Optional Groq model overrides
+   GROQ_MODEL=openai/gpt-oss-120b
+   GROQ_FILTER_MODEL=openai/gpt-oss-20b
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
    CLERK_SECRET_KEY=
    NEXT_PUBLIC_GEMINI_API_KEY=
@@ -93,6 +98,12 @@ A platform built to make learning easy and collaborative. With Library, users ge
    CLERK_WEBHOOK_SECRET=
    YOUTUBE_TRANSCRIPT_URI=
    ```
+
+   > **How YouTube quota is protected:** all YouTube calls go through `/api/youtube/*` on the server.
+   > Results are cached in memory + Redis with stale-while-revalidate (search 24h, video info 6h,
+   > related 7 days), identical concurrent requests are merged, the CDN caches responses, and
+   > stale data is served if quota ever runs out. Search suggestions use Google's free suggest
+   > endpoint (0 units). Daily usage is tracked in Redis under `yt:units:<YYYY-MM-DD>`.
 
 4. **Run the Development Server**
    ```bash
