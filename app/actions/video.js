@@ -15,32 +15,22 @@ function generateSignature(videoId) {
 
 export async function createSecureVideoLink(videoId) {
     try {
+        if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
         const encryptedId = generateSignature(videoId);
 
-        // Check if we've already generated a secure link for this video to prevent DB bloating
-        const existing = await prisma.secureVideo.findFirst({
-            where: { videoId }
+        // Signature is deterministic, so a single indexed lookup tells us if it's registered.
+        const existing = await prisma.secureVideo.findUnique({
+            where: { encryptedId },
+            select: { id: true }
         });
+        if (existing) return encryptedId;
 
-        if (existing) {
-            if (existing.encryptedId !== encryptedId) {
-                // Algorithm migrated (e.g. from AES to HMAC). Overwrite the database.
-                await prisma.secureVideo.update({
-                    where: { encryptedId: existing.encryptedId },
-                    data: { encryptedId }
-                });
-            }
-            return encryptedId;
+        try {
+            await prisma.secureVideo.create({ data: { videoId, encryptedId } });
+        } catch (e) {
+            // P2002 = another request registered it concurrently — that's fine.
+            if (e?.code !== 'P2002') throw e;
         }
-
-        // Store the anti-injection entry in DB
-        await prisma.secureVideo.create({
-            data: {
-                videoId,
-                encryptedId
-            }
-        });
-
         return encryptedId;
     } catch (error) {
         console.error("Encryption Error:", error);
